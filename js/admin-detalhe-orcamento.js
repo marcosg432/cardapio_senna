@@ -168,7 +168,7 @@
 
     function atualizarPreviewFinal(orcamento) {
         var tipo = document.getElementById("desconto-tipo").value || null;
-        var val = parseFloat(String(document.getElementById("desconto-valor").value).replace(",", ".")) || 0;
+        var val = numeroMoedaCampo("desconto-valor");
         var vo =
             typeof valorOriginalOrcamentoComItens === "function"
                 ? valorOriginalOrcamentoComItens(orcamento)
@@ -281,13 +281,13 @@
         var te = valorMonetarioOrcamentoOpcional(o.taxa_entrega);
         msg += "\nTaxa de entrega: R$ " + te.toFixed(2).replace(".", ",");
         var baseComEnt = Math.round((Number(vo) + te) * 100) / 100;
-        msg += "\nTotal com entrega (antes dos descontos): R$ " + baseComEnt.toFixed(2).replace(".", ",");
-        if (dc > 0) msg += "\nDesconto cerimonialista: R$ " + dc.toFixed(2).replace(".", ",");
+        msg += "\nValor total (antes dos descontos): R$ " + baseComEnt.toFixed(2).replace(".", ",");
+        msg += "\nDesconto da cerimonialista: R$ " + dc.toFixed(2).replace(".", ",");
         msg += "\nDesconto geral: R$ " + Number(vd || 0).toFixed(2).replace(".", ",");
         if (dd > 0) msg += "\nDesconto degustação: R$ " + dd.toFixed(2).replace(".", ",");
         var somaD = Math.round((Number(vd || 0) + dd + dc) * 100) / 100;
         msg += "\nTotal de descontos: R$ " + somaD.toFixed(2).replace(".", ",");
-        msg += "\nValor final: R$ " + Number(vf).toFixed(2).replace(".", ",");
+        msg += "\nValor final (com desconto): R$ " + Number(vf).toFixed(2).replace(".", ",");
         msg += "\n\nForma de pagamento: " + (formaPagamentoOrc(o) || "-");
         var dppW = String(o.data_pagamento_entrada_prevista || "").trim();
         if (/^\d{4}-\d{2}-\d{2}$/.test(dppW)) {
@@ -748,8 +748,7 @@
 
     function validarCamposTipoDesconto() {
         var tipoDes = document.getElementById("desconto-tipo").value || null;
-        var valRaw = document.getElementById("desconto-valor").value;
-        var valDes = parseFloat(String(valRaw).replace(",", ".")) || 0;
+        var valDes = numeroMoedaCampo("desconto-valor");
         if (tipoDes && valDes <= 0) {
             alert("Informe um valor de desconto válido ou deixe o tipo de desconto em branco.");
             return false;
@@ -841,8 +840,19 @@
     function opcionalMoedaPatch(id) {
         var el = document.getElementById(id);
         if (!el || String(el.value).trim() === "") return null;
-        var n = parseFloat(String(el.value).replace(",", "."));
-        return isNaN(n) ? null : Math.round(n * 100) / 100;
+        var n = typeof valorMonetarioOrcamentoOpcional === "function"
+            ? valorMonetarioOrcamentoOpcional(el.value)
+            : parseFloat(String(el.value).replace(",", "."));
+        if (n == null || !isFinite(n) || isNaN(n)) return null;
+        return Math.round(Math.max(0, n) * 100) / 100;
+    }
+
+    function numeroMoedaCampo(id) {
+        var el = document.getElementById(id);
+        if (!el || String(el.value).trim() === "") return 0;
+        return typeof valorMonetarioOrcamentoOpcional === "function"
+            ? valorMonetarioOrcamentoOpcional(el.value)
+            : (parseFloat(String(el.value).replace(",", ".")) || 0);
     }
 
     /**
@@ -874,8 +884,7 @@
 
     function patchComumExtra() {
         var tipo = document.getElementById("desconto-tipo").value || null;
-        var valRaw = document.getElementById("desconto-valor").value;
-        var val = parseFloat(String(valRaw).replace(",", ".")) || 0;
+        var val = numeroMoedaCampo("desconto-valor");
         var vo =
             typeof valorOriginalOrcamentoComItens === "function"
                 ? valorOriginalOrcamentoComItens(orcamentoAtual)
@@ -1027,13 +1036,7 @@
         }
 
         document.getElementById("btn-salvar").addEventListener("click", function () {
-            var tipo = document.getElementById("desconto-tipo").value || null;
-            var valRaw = document.getElementById("desconto-valor").value;
-            var val = parseFloat(String(valRaw).replace(",", ".")) || 0;
-            if (tipo && val <= 0) {
-                alert("Informe um valor de desconto válido ou deixe o tipo em branco.");
-                return;
-            }
+            if (!validarCamposTipoDesconto()) return;
             var status = document.getElementById("status-orcamento").value;
             var patch = Object.assign(patchComumExtra(), { status: status });
 
@@ -1300,14 +1303,27 @@
             if (document.activeElement && typeof document.activeElement.blur === "function") {
                 document.activeElement.blur();
             }
+            if (!orcamentoAtual) return;
+            if (!validarCamposTipoDesconto()) return;
             var idPdf = orcamentoAtual.id;
+            var statusAtual = document.getElementById("status-orcamento")
+                ? document.getElementById("status-orcamento").value
+                : (orcamentoAtual.status || null);
+            var patchPdf = Object.assign(patchComumExtra(), statusAtual ? { status: statusAtual } : {});
+            var gravado = atualizarOrcamentoParcial(idPdf, patchPdf);
+            if (!gravado) {
+                alert("Não foi possível guardar o desconto antes de gerar o PDF. Use «Salvar alterações» e tente de novo.");
+                return;
+            }
+            orcamentoAtual = gravado;
+            renderOrcamento(orcamentoAtual);
             baixarPdfDoServidor("/api/orcamentos/" + encodeURIComponent(idPdf) + "/proposta.pdf", "orcamento-" + idPdf + ".pdf", "Não foi possível gerar o PDF de consulta.");
         });
 
         document.getElementById("btn-contrato").addEventListener("click", function () {
             var oid = orcamentoAtual.id;
             var tipoC = document.getElementById("desconto-tipo").value || null;
-            var valC = parseFloat(String(document.getElementById("desconto-valor").value).replace(",", ".")) || 0;
+            var valC = numeroMoedaCampo("desconto-valor");
             if (tipoC && valC <= 0) {
                 alert("Ajuste o desconto ou deixe sem desconto antes de gerar o contrato.");
                 return;
@@ -1372,13 +1388,7 @@
         });
 
         document.getElementById("btn-salvar-anexo-contrato").addEventListener("click", function () {
-            var tipo = document.getElementById("desconto-tipo").value || null;
-            var valRaw = document.getElementById("desconto-valor").value;
-            var val = parseFloat(String(valRaw).replace(",", ".")) || 0;
-            if (tipo && val <= 0) {
-                alert("Informe um valor de desconto válido ou deixe o tipo em branco.");
-                return;
-            }
+            if (!validarCamposTipoDesconto()) return;
             var status = document.getElementById("status-orcamento").value;
             var patch = Object.assign(patchComumExtra(), { status: status });
             var atualizado = atualizarOrcamentoParcial(orcamentoAtual.id, patch);
