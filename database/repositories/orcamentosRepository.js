@@ -126,7 +126,7 @@ const CHAVES_REVISAO = CAMPOS_TEXTO_CONTRATO.concat(CAMPOS_NUMERO_CONTRATO, [
   'evento_cerimonialista', 'evento_cerimonialista_tel',
   'evento_fotografo', 'evento_fotografo_tel',
   'cliente_data_nascimento', 'cliente_cep', 'telefone_fixo',
-  'pagamento_valor_quitado_em'
+  'pagamento_valor_quitado_em', 'entrega_suporte_obs'
 ]);
 
 function itemContratual(item) {

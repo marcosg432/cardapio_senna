@@ -236,6 +236,7 @@ async function main() {
     await preparar(port, db, sessao, 951004, item("Cajuzinho", 12, 5), 2000);
     await preparar(port, db, sessao, 951005, item("Olho de sogra", 12, 5), 2000);
     await preparar(port, db, sessao, 951006, item("Surpresa de uva", 12, 5), 2000);
+    await preparar(port, db, sessao, 951008, item("Brigadeiro", 100, 4.5), 10000);
 
     const usuario = db.prepare("SELECT id, usuario FROM admin_usuarios").get();
     const agora = new Date().toISOString();
@@ -375,6 +376,44 @@ async function main() {
     assert(aposBloqueio.ficha.valor_contratado_centavos === 6000 && aposBloqueio.pagamentos[0].valor_centavos === 2000, "bloqueio alterou financeiro");
     const producaoBloqueada = JSON.parse((await pedir(port, "GET", "/api/producao/eventos", { cookie: sessao.cookie })).body);
     assert(producaoBloqueada.eventos.find((item) => item.id === 951006).doces_total === 12, "produção da revisão bloqueada");
+
+    const antesTela = foto(db, 951008);
+    const pedidoTela = await pedir(port, "POST", "/api/orcamentos/951008/revisao-contratual", {
+      cookie: sessao.cookie,
+      csrf: sessao.csrf,
+      body: {
+        motivo: "Incluir 120 bem-casados",
+        confirmacao: true,
+        patch: {
+          itens: [item("Brigadeiro", 100, 4.5), item("Bem-casado", 120, 5)],
+          status: "contrato_gerado",
+          observacoes: "",
+          observacoes_internas: "",
+          desconto_tipo: null,
+          desconto_valor: null,
+          desconto_cerimonialista: null,
+          desconto_degustacao: null,
+          taxa_entrega: 200,
+          entrega_retirada: "Entrega",
+          endereco: "Rua das Flores, 10",
+          entrega: "Entrega — Rua das Flores, 10",
+          entrega_suporte: "Entrega dos doces com montagem - suportes cortesia",
+          entrega_suporte_obs: "Os suportes devem ser devolvidos na semana seguinte à festa.",
+          evento_cerimonialista: "Denise",
+          contrato_numero_exibicao: "C-951008"
+        }
+      }
+    });
+    assert(pedidoTela.status === 200, "revisão com campos da tela " + pedidoTela.body);
+    const respostaTela = JSON.parse(pedidoTela.body);
+    assert(respostaTela.aplicado === false && respostaTela.valor_novo_centavos > respostaTela.valor_anterior_centavos, "proposta com bem-casados");
+    assert(foto(db, 951008).payload === antesTela.payload, "revisão da tela alterou o contrato vigente");
+    const camposProibidos = await pedir(port, "POST", "/api/orcamentos/951006/revisao-contratual", {
+      cookie: sessao.cookie,
+      csrf: sessao.csrf,
+      body: { motivo: "Campo indevido", confirmacao: true, patch: { gestao_contrato: null } }
+    });
+    assert(camposProibidos.status === 400, "campo proibido aceito " + camposProibidos.status);
 
     const tela = fs.readFileSync(path.join(root, "js", "admin-detalhe-orcamento.js"), "utf8");
     assert(tela.indexOf("aceite do cliente") === -1 && tela.indexOf("aceite administrativo") !== -1, "texto da tela");
